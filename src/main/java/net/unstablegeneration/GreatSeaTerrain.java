@@ -1,35 +1,33 @@
 package net.unstablegeneration;
 
 /**
- * Terrain for the Great Sea, a rectangular ocean with an 821 block wide beach on all four sides.
+ * Terrain for the Great Sea, an ocean raised to Y 200 with a sand slope around it.
+ *
+ * Everything is based on the distance to the shoreline. It's negative in the water and positive on
+ * land: the sand comes up from the sea floor, goes over a low crest right behind the shoreline and
+ * then drops down to normal terrain. Terrain, water and biomes all have to use this class, otherwise
+ * they stop lining up.
  */
 public final class GreatSeaTerrain {
 
-    // Ocean bounds
-    public static final double OCEAN_X_MAX = -250_821.0; // east
-    public static final double OCEAN_X_MIN = -1_000_000.0; // west
-    public static final double OCEAN_Z_MIN = -350_000.0; // north
-    public static final double OCEAN_Z_MAX = 350_000.0; // south
+    // Inland edge of the beach
+    public static final int EAST_EDGE = -250_000;
+    public static final int WEST_EDGE = -1_000_821;
+    public static final int NORTH_EDGE = -350_821;
+    public static final int SOUTH_EDGE = 350_821;
 
-    // Beach profile, same on all four sides
-    public static final double DOWN_SLOPE_W = 485.5; // ocean edge to peak
-    public static final double UP_SLOPE_W = 335.5; // peak to inland edge
-    public static final double BEACH_WIDTH = DOWN_SLOPE_W + UP_SLOPE_W; // 821
+    /** Highest water block. The shoreline sand is one above it. */
+    public static final int WATER_Y = 199;
 
-    // Older east/west names
-    public static final double BEACH_START = OCEAN_X_MAX + BEACH_WIDTH; // -250,000
-    public static final double PEAK_X = OCEAN_X_MAX + DOWN_SLOPE_W;
-    public static final double BEACH_END = OCEAN_X_MAX; // -250,821
-    public static final double FAR_BEACH_OCEAN_EDGE = OCEAN_X_MIN; // -1,000,000
-    public static final double FAR_BEACH_PEAK_X = OCEAN_X_MIN - DOWN_SLOPE_W; // -1,000,485.5
-    public static final double FAR_BEACH_END = OCEAN_X_MIN - BEACH_WIDTH; // -1,000,821
+    public static final double BEACH_WIDTH = 520.0; // shoreline to inland edge
+    public static final double SLOPE_WIDTH = 620.0; // shoreline to sea floor
+    public static final double CREST = 16.0; // distance from the shoreline to the crest
+    public static final double BLEND_WIDTH = 70.0; // inland part that fades into normal terrain
 
-    public static final double NORTH_BEACH_INLAND = OCEAN_Z_MIN - BEACH_WIDTH; // -350,821
-    public static final double SOUTH_BEACH_INLAND = OCEAN_Z_MAX + BEACH_WIDTH; // 350,821
-
-    public static final double SEA_LEVEL = 63.0;
-    public static final double PEAK_HEIGHT = 72.0; // Y=135
-    public static final double OCEAN_FLOOR = 37.0;
+    private static final double SHORE_Y = 199.5;
+    private static final double CREST_Y = 202.0;
+    private static final double INLAND_Y = 65.0;
+    private static final double FLOOR_Y = 44.0;
 
     private GreatSeaTerrain() {
     }
@@ -131,200 +129,200 @@ public final class GreatSeaTerrain {
         return t * t * (3.0 - 2.0 * t);
     }
 
-    // Domain warped octaves
+    /** Distance to the shoreline. Negative in the water, positive on land. */
+    public static double shoreDistance(double x, double z) {
+        double dx = Math.max(x - EAST_EDGE, WEST_EDGE - x);
+        double dz = Math.max(z - SOUTH_EDGE, NORTH_EDGE - z);
+        double edge = Math.max(dx, dz);
 
-    public static double computeNoise(double x, double z) {
-        double wx = noise2D(x / 700.0, z / 400.0, 1337L) * 200.0
-                + noise2D(x / 320.0, z / 200.0, 1338L) * 80.0;
-        double wz = noise2D(x / 600.0, z / 350.0, 7331L) * 160.0
-                + noise2D(x / 280.0, z / 180.0, 7332L) * 60.0;
+        // Too far out for the warp to matter
+        if (edge > 0.0 || edge < -2000.0) {
+            return edge + BEACH_WIDTH;
+        }
 
-        double nx = x + wx;
-        double nz = z + wz;
+        // Round corners
+        double cx = dx + BEACH_WIDTH + SLOPE_WIDTH;
+        double cz = dz + BEACH_WIDTH + SLOPE_WIDTH;
+        double dist = cx > 0.0 && cz > 0.0
+                ? Math.sqrt(cx * cx + cz * cz) - SLOPE_WIDTH
+                : Math.max(cx, cz) - SLOPE_WIDTH;
 
-        double megaDune = noise2D(nx / 800.0, nz / 90.0, 42L) * 9.0;
-        double largeDune = noise2D(nx / 450.0, nz / 55.0, 123L) * 5.0;
-        double medDetail = noise2D(nx / 440.0, nz / 60.0, 456L) * 2.8;
-        double fineDetail = noise2D(nx / 200.0, nz / 30.0, 789L) * 1.3;
-        double micro = noise2D(nx / 90.0, nz / 16.0, 1010L) * 0.5;
+        double warp = noise2D(x / 260.0, z / 260.0, 1337L) * 28.0
+                + noise2D(x / 78.0, z / 78.0, 1338L) * 27.0;
+        return dist + warp * (1.0 - smoothstep((dist - 340.0) / 180.0));
+    }
 
-        double hillLarge = noise2D(nx / 900.0, nz / 900.0, 314L) * 12.0;
-        double hillMedium = noise2D(nx / 450.0, nz / 450.0, 271L) * 6.0;
-
-        double rawBulge1 = noise2D(nx / 350.0, nz / 350.0, 5551L);
-        double rawBulge2 = noise2D(nx / 200.0, nz / 200.0, 5552L);
-        double slopeBulge = Math.pow(Math.max(0.0, rawBulge1), 2.0) * 25.0
-                + Math.pow(Math.max(0.0, rawBulge2), 2.0) * 15.0;
-
-        return megaDune + largeDune + medDetail + fineDetail + micro + hillLarge + hillMedium + slopeBulge;
+    /** 1 where the slope runs along x, 0 where it runs along z, in between at the corners. */
+    private static double slopeAlongX(double x, double z) {
+        double cx = Math.max(0.0, Math.max(x - EAST_EDGE, WEST_EDGE - x) + BEACH_WIDTH + SLOPE_WIDTH);
+        double cz = Math.max(0.0, Math.max(z - SOUTH_EDGE, NORTH_EDGE - z) + BEACH_WIDTH + SLOPE_WIDTH);
+        return (cx * cx + 2500.0) / (cx * cx + cz * cz + 5000.0);
     }
 
     /**
-     * Beach height for a distance from the ocean edge (0 = ocean edge, BEACH_WIDTH = inland edge).
-     * Also writes the noise envelope to envelopeOut[0].
+     * Dunes, up to about 15 blocks up or down. They have to be steeper than the slope itself in places,
+     * that's what makes the flat spots and the round swirls.
      */
-    private static double beachHeightFromDist(double inlandDist, double[] envelopeOut) {
-        if (inlandDist <= DOWN_SLOPE_W) {
-            // Ocean edge up to the peak
-            double t = inlandDist / DOWN_SLOPE_W;
-            double tRev = 1.0 - t;
-            double smoothT = tRev * 0.85 + Math.pow(tRev, 2.0) * 0.15;
-            double peakY = SEA_LEVEL + PEAK_HEIGHT;
-            if (envelopeOut != null)
-                envelopeOut[0] = Math.cos(tRev * Math.PI / 2.0);
-            return peakY - smoothT * (peakY - OCEAN_FLOOR);
-        } else {
-            // Peak down to the inland edge
-            double t = (inlandDist - DOWN_SLOPE_W) / UP_SLOPE_W;
-            double tFwd = 1.0 - t;
-            double smoothT = 0.5 - 0.5 * Math.cos(tFwd * Math.PI);
-            if (envelopeOut != null)
-                envelopeOut[0] = Math.sin(tFwd * Math.PI / 2.0);
-            return SEA_LEVEL + smoothT * PEAK_HEIGHT;
-        }
+    private static double dunes(double x, double z) {
+        double wx = x + noise2D(x / 130.0, z / 130.0, 7331L) * 40.0;
+        double wz = z + noise2D(x / 130.0, z / 130.0, 7332L) * 40.0;
+
+        // Long ridges that run down the slope
+        double alongX = slopeAlongX(x, z);
+        double ridges = noise2D(wx / 210.0, wz / 78.0, 42L) * alongX
+                + noise2D(wx / 78.0, wz / 210.0, 43L) * (1.0 - alongX);
+
+        return ridges * 13.0
+                + noise2D(wx / 95.0, wz / 95.0, 123L) * 12.5
+                + noise2D(wx / 50.0, wz / 50.0, 456L) * 5.5
+                + noise2D(wx / 24.0, wz / 24.0, 789L) * 1.0;
     }
 
-    /** True anywhere inside the ocean or its beach. */
-    public static boolean inGreatSeaZone(double x, double z) {
-        boolean inXRange = x <= BEACH_START && x >= FAR_BEACH_END;
-        boolean inZRange = z >= NORTH_BEACH_INLAND && z <= SOUTH_BEACH_INLAND;
-        return inXRange && inZRange;
+    private static double baseHeight(double shore) {
+        if (shore <= -SLOPE_WIDTH) {
+            return FLOOR_Y;
+        }
+        if (shore <= 0.0) {
+            double t = -shore / SLOPE_WIDTH;
+            return SHORE_Y - (SHORE_Y - FLOOR_Y) * (1.1 * t - 0.1 * t * t);
+        }
+        if (shore <= CREST) {
+            return lerp(smoothstep(shore / CREST), SHORE_Y, CREST_Y);
+        }
+        double t = Math.min(1.0, (shore - CREST) / (BEACH_WIDTH - CREST));
+        return CREST_Y - (CREST_Y - INLAND_Y) * (1.06 * t - 0.06 * t * t);
     }
 
-    /** Surface Y at x, z. Only valid inside the Great Sea, see inGreatSeaZone. */
-    public static double computeHeight(double x, double z) {
-        double noiseVal = computeNoise(x, z);
+    /** Surface height. shore is the result of shoreDistance for the same position. */
+    public static double surfaceHeight(double x, double z, double shore) {
+        double fromCrest = Math.abs(shore - CREST);
+        double duneScale = smoothstep(fromCrest / 85.0);
+        duneScale *= 1.0 - 0.5 * smoothstep((shore - BEACH_WIDTH + BLEND_WIDTH) / BLEND_WIDTH);
+        duneScale *= 1.0 - 0.6 * smoothstep((-shore - SLOPE_WIDTH + 120.0) / 120.0);
 
-        // Distance inside each ocean edge, negative once on the beach
-        double dxEast = OCEAN_X_MAX - x;
-        double dxWest = x - OCEAN_X_MIN;
-        double dzNorth = z - OCEAN_Z_MIN;
-        double dzSouth = OCEAN_Z_MAX - z;
+        double height = baseHeight(shore) + dunes(x, z) * duneScale;
 
-        boolean inOcean = dxEast > 0 && dxWest > 0 && dzNorth > 0 && dzSouth > 0;
+        // Flat benches with steeper sand in between
+        double bench = height / 17.0 + noise2D(x / 120.0, z / 120.0, 6060L) * 1.5;
+        height += Math.sin(bench * Math.PI * 2.0) * 1.4 * duneScale;
 
-        if (inOcean) {
-            double oceanNoise = noise2D(x / 140.0, z / 80.0, 5555L) * 3.0
-                    + noise2D(x / 60.0, z / 35.0, 5556L) * 1.5;
-            return OCEAN_FLOOR + oceanNoise;
+        // Small rounded hills along the crest, these also push the shoreline in and out
+        double hills = Math.max(0.0, noise2D(x / 72.0, z / 72.0, 5551L) + 0.08);
+        height += hills * 15.0 * (1.0 - smoothstep(fromCrest / 55.0));
+
+        // Dunes don't rise above the crest
+        if (shore > CREST && height > CREST_Y + 2.0) {
+            height -= (height - CREST_Y - 2.0) * 0.7 * smoothstep((fromCrest - 15.0) / 55.0);
         }
 
-        // Distance inland from each edge
-        double idEast = -dxEast;
-        double idWest = -dxWest;
-        double idNorth = -dzNorth;
-        double idSouth = -dzSouth;
-
-        double bestHeight = Double.MAX_VALUE;
-        double bestEnvelope = 0.0;
-        double bestDist = Double.MAX_VALUE;
-        boolean isEast = false, isWest = false;
-
-        double[] env = new double[1];
-
-        if (idEast >= 0 && idEast <= BEACH_WIDTH) {
-            double h = beachHeightFromDist(idEast, env);
-            if (h < bestHeight) {
-                bestHeight = h;
-                bestEnvelope = env[0];
-                bestDist = idEast;
-                isEast = true;
-                isWest = false;
-            }
+        // The crest holds the water back, so it can't have any gaps
+        if (fromCrest <= 5.0) {
+            height = Math.max(height, WATER_Y + 2.0);
         }
-        if (idWest >= 0 && idWest <= BEACH_WIDTH) {
-            double h = beachHeightFromDist(idWest, env);
-            if (h < bestHeight) {
-                bestHeight = h;
-                bestEnvelope = env[0];
-                bestDist = idWest;
-                isEast = false;
-                isWest = true;
-            }
+        // No sandbars further out, that part is ocean biome
+        if (shore < -26.0) {
+            height = Math.min(height, WATER_Y + Math.max(shore + 26.0, -100.0) * 0.15);
         }
-        if (idNorth >= 0 && idNorth <= BEACH_WIDTH) {
-            double h = beachHeightFromDist(idNorth, env);
-            if (h < bestHeight) {
-                bestHeight = h;
-                bestEnvelope = env[0];
-                bestDist = idNorth;
-                isEast = false;
-                isWest = false;
-            }
-        }
-        if (idSouth >= 0 && idSouth <= BEACH_WIDTH) {
-            double h = beachHeightFromDist(idSouth, env);
-            if (h < bestHeight) {
-                bestHeight = h;
-                bestEnvelope = env[0];
-                bestDist = idSouth;
-                isEast = false;
-                isWest = false;
-            }
-        }
-
-        if (bestHeight == Double.MAX_VALUE) {
-            // Not on any beach
-            return SEA_LEVEL;
-        }
-
-        double baseHeight = bestHeight;
-        double envelope = bestEnvelope;
-
-        // Small scattered terraces
-        double heightAboveSea = baseHeight - SEA_LEVEL;
-        double stepSize = 5.0;
-        double mod = ((heightAboveSea % stepSize) + stepSize) % stepSize;
-        double stepFraction = mod / stepSize;
-        double edgeFade = Math.sin(stepFraction * Math.PI);
-
-        double wx = x + Math.sin(z / 25.0) * 15.0 + noise2D(x / 100.0, z / 100.0, 1234L) * 20.0;
-        double wz = z + Math.cos(x / 25.0) * 15.0 + noise2D(x / 100.0, z / 100.0, 4321L) * 20.0;
-        double randomMask = Math.max(0.0, (noise2D(wx / 45.0, wz / 45.0, 9911L) + 0.15) * 2.5);
-        randomMask = Math.min(1.0, randomMask);
-
-        double finalBlend = randomMask * edgeFade;
-        double terraceHeight = SEA_LEVEL + Math.floor(heightAboveSea / stepSize) * stepSize + (stepSize / 2.0);
-        baseHeight = baseHeight * (1.0 - finalBlend) + terraceHeight * finalBlend;
-
-        double noiseScale = 0.25 + 0.75 * envelope;
-        double height = baseHeight + noiseVal * noiseScale;
-
-        // Blend into the ocean floor over the last 30 blocks
-        if (bestDist < 30.0) {
-            double blend = smoothstep((30.0 - bestDist) / 30.0);
-            double oceanEdgeNoise = noise2D(x / 140.0, z / 80.0, 5555L) * 3.0
-                    + noise2D(x / 60.0, z / 35.0, 5556L) * 1.5;
-            height = height * (1.0 - blend) + (OCEAN_FLOOR + oceanEdgeNoise) * blend;
-        }
-
         return height;
     }
 
-    /** 0 to 1 blend from vanilla terrain, ramps up over the first 20% of the beach. */
-    public static double inlandBlendFactor(double x, double z) {
-        double idEast = BEACH_START - x;
-        double idWest = x - FAR_BEACH_END;
-        double idNorth = OCEAN_Z_MIN - z + BEACH_WIDTH;
-        double idSouth = z - OCEAN_Z_MAX + BEACH_WIDTH;
-
-        double minDist = Double.MAX_VALUE;
-        if (x >= OCEAN_X_MAX && x <= BEACH_START)
-            minDist = Math.min(minDist, BEACH_START - x);
-        if (x <= OCEAN_X_MIN && x >= FAR_BEACH_END)
-            minDist = Math.min(minDist, x - FAR_BEACH_END);
-        if (z <= OCEAN_Z_MIN && z >= NORTH_BEACH_INLAND)
-            minDist = Math.min(minDist, z - NORTH_BEACH_INLAND);
-        if (z >= OCEAN_Z_MAX && z <= SOUTH_BEACH_INLAND)
-            minDist = Math.min(minDist, SOUTH_BEACH_INLAND - z);
-
-        if (minDist == Double.MAX_VALUE) return 1.0; // in the ocean
-        double progress = minDist / (BEACH_WIDTH * 0.2);
-        return Math.min(1.0, Math.max(0.0, progress));
+    /** How steep the surface is, 1 is 45 degrees. */
+    public static double steepness(int x, int z) {
+        double east = surfaceHeight(x + 2, z, shoreDistance(x + 2, z));
+        double west = surfaceHeight(x - 2, z, shoreDistance(x - 2, z));
+        double south = surfaceHeight(x, z + 2, shoreDistance(x, z + 2));
+        double north = surfaceHeight(x, z - 2, shoreDistance(x, z - 2));
+        return Math.hypot(east - west, south - north) / 4.0;
     }
 
-    /** Single argument version for the east and west edges. */
-    public static double inlandBlendFactor(double x) {
-        return inlandBlendFactor(x, 0.0);
+    /** One x, z position. Generation asks for the same column hundreds of times, so these are cached. */
+    public static final class Column {
+        private int x;
+        private int z;
+        private boolean set;
+
+        public double shore;
+        public double height;
+
+        /** Height of the top sand block. */
+        public int surfaceY() {
+            return (int) Math.floor(height);
+        }
+
+        /** True if water fills the column up to WATER_Y. */
+        public boolean isFlooded() {
+            return shore < CREST;
+        }
+
+        /** False in the inland part that fades into normal terrain, and outside the Great Sea. */
+        public boolean isFullyShaped() {
+            return shore <= BEACH_WIDTH - BLEND_WIDTH;
+        }
+
+        /** 0 at the inland edge, 1 once it's fully shaped. */
+        public double blend() {
+            return smoothstep((BEACH_WIDTH - shore) / BLEND_WIDTH);
+        }
+
+        /** The ocean biome starts a bit away from the shoreline, everything closer is beach. */
+        public boolean isOceanBiome() {
+            return shore < -56.0 + noise2D(x / 65.0, z / 65.0, 2024L) * 28.0;
+        }
+
+        public boolean isBeachBiome() {
+            return !isOceanBiome() && shore < BEACH_WIDTH - 12.0 + noise2D(x / 40.0, z / 40.0, 2025L) * 8.0;
+        }
+    }
+
+    private static final ThreadLocal<Column[]> COLUMNS = ThreadLocal.withInitial(() -> new Column[1024]);
+
+    /** The column at x, z, or null outside the Great Sea. The result is reused, don't keep it. */
+    public static Column column(int x, int z) {
+        if (x > EAST_EDGE || x < WEST_EDGE || z > SOUTH_EDGE || z < NORTH_EDGE) {
+            return null;
+        }
+        Column[] cache = COLUMNS.get();
+        int index = (x & 31) | (z & 31) << 5;
+        Column column = cache[index];
+        if (column == null) {
+            column = cache[index] = new Column();
+        }
+        if (!column.set || column.x != x || column.z != z) {
+            column.x = x;
+            column.z = z;
+            column.shore = shoreDistance(x, z);
+            column.height = surfaceHeight(x, z, column.shore);
+            column.set = true;
+        }
+        return column.shore <= BEACH_WIDTH ? column : null;
+    }
+
+    /** True if any part of the chunk is fully shaped. */
+    public static boolean touchesChunk(int startX, int startZ) {
+        for (int x = 0; x <= 15; x += 5) {
+            for (int z = 0; z <= 15; z += 5) {
+                Column column = column(startX + x, startZ + z);
+                if (column != null && column.isFullyShaped()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Y to teleport to so players land on the sand or the water. */
+    public static int landingY(int x, int z) {
+        Column column = column(x, z);
+        return column == null ? 200 : Math.max(column.surfaceY(), WATER_Y) + 2;
+    }
+
+    /** X of the crest on the east side (or the west side) at z, where /greatsea goes. */
+    public static int crestX(boolean west, int z) {
+        int step = west ? 1 : -1;
+        int x = west ? WEST_EDGE + 300 : EAST_EDGE - 300;
+        while (shoreDistance(x, z) > CREST) {
+            x += step;
+        }
+        return x;
     }
 }

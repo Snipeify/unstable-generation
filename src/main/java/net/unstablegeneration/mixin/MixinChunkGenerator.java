@@ -20,6 +20,7 @@ import net.minecraft.world.gen.StructureAccessor;
 import net.minecraft.world.gen.chunk.ChunkGenerator;
 import net.minecraft.world.gen.structure.Structure;
 import net.unstablegeneration.FloatingFarlands;
+import net.unstablegeneration.GreatSeaDecorator;
 import net.unstablegeneration.GreatSeaTerrain;
 import net.unstablegeneration.SpokelandsBridgesTerrain;
 import net.unstablegeneration.SpokelandsSurfaceFunction;
@@ -996,11 +997,9 @@ public class MixinChunkGenerator {
     private void unstableGen$beachStructureCleanup(StructureWorldAccess world, Chunk chunk, StructureAccessor structureAccessor, CallbackInfo ci) {
         int startX = chunk.getPos().getStartX();
         int startZ = chunk.getPos().getStartZ();
-        // Great Sea beaches
-        boolean inXDonut = startX >= GreatSeaTerrain.FAR_BEACH_END && startX <= GreatSeaTerrain.BEACH_START;
-        boolean inZDonut = startZ >= GreatSeaTerrain.NORTH_BEACH_INLAND && startZ <= GreatSeaTerrain.SOUTH_BEACH_INLAND;
-        boolean isXBeach = inXDonut && inZDonut && (startX >= GreatSeaTerrain.OCEAN_X_MAX || startX <= GreatSeaTerrain.OCEAN_X_MIN);
-        boolean isZBeach = inXDonut && inZDonut && (startZ <= GreatSeaTerrain.OCEAN_Z_MIN || startZ >= GreatSeaTerrain.OCEAN_Z_MAX);
+        // No structures on the Great Sea slopes, only out on the sea floor
+        GreatSeaTerrain.Column seaColumn = GreatSeaTerrain.column(startX + 8, startZ + 8);
+        boolean isGreatSeaSlope = seaColumn != null && seaColumn.shore > -GreatSeaTerrain.SLOPE_WIDTH;
         // No structures in the Repeating Farlands
         boolean isRepeatingFarlands = startX >= 12_580_000 && startX < 12_600_000;
         boolean isCopiedFarlands = startX >= 12_550_000 && startX < 12_570_000;
@@ -1008,7 +1007,7 @@ public class MixinChunkGenerator {
         boolean isSpokelands = startZ + 15 >= 12_552_000 && startZ < 12_600_000;
         boolean isSpokelandsBridges = startZ + 15 >= 12_580_000 && startZ < 12_590_000;
 
-        if (isXBeach || isZBeach || isRepeatingFarlands || isCopiedFarlands || (isSpokelands && !isSpokelandsBridges)) {
+        if (isGreatSeaSlope || isRepeatingFarlands || isCopiedFarlands || (isSpokelands && !isSpokelandsBridges)) {
             chunk.setStructureStarts(Collections.emptyMap());
             chunk.setStructureReferences(Collections.emptyMap());
         }
@@ -1241,131 +1240,8 @@ public class MixinChunkGenerator {
             }
         }
 
-        // Great Sea cleanup
-        if (startX < GreatSeaTerrain.BEACH_START + 500 && startX >= GreatSeaTerrain.FAR_BEACH_END - 500) {
-            BlockPos.Mutable pos = new BlockPos.Mutable();
-            for (int x = 0; x < 16; x++) {
-                int gx = startX + x;
-                for (int z = 0; z < 16; z++) {
-                    int gz = startZ + z;
-                    boolean inXDonut = gx >= GreatSeaTerrain.FAR_BEACH_END && gx <= GreatSeaTerrain.BEACH_START;
-                    boolean inZDonut = gz >= GreatSeaTerrain.NORTH_BEACH_INLAND && gz <= GreatSeaTerrain.SOUTH_BEACH_INLAND;
-                    if (!inXDonut || !inZDonut) continue;
-
-                    boolean inOcean = gx < GreatSeaTerrain.OCEAN_X_MAX && gx > GreatSeaTerrain.OCEAN_X_MIN
-                                   && gz > GreatSeaTerrain.OCEAN_Z_MIN && gz < GreatSeaTerrain.OCEAN_Z_MAX;
-                    boolean inXBeach = inZDonut && (gx >= GreatSeaTerrain.OCEAN_X_MAX || gx <= GreatSeaTerrain.OCEAN_X_MIN);
-                    boolean inZBeach = inXDonut && (gz <= GreatSeaTerrain.OCEAN_Z_MIN || gz >= GreatSeaTerrain.OCEAN_Z_MAX);
-                    boolean onBeach  = inXBeach || inZBeach;
-
-                    // Water between the beach peaks
-                    boolean betweenPeaks = gx <= GreatSeaTerrain.PEAK_X && gx >= GreatSeaTerrain.FAR_BEACH_PEAK_X
-                                       && gz > GreatSeaTerrain.OCEAN_Z_MIN && gz < GreatSeaTerrain.OCEAN_Z_MAX;
-                    // Same for north and south
-                    boolean betweenNSPeaks = gz >= GreatSeaTerrain.OCEAN_Z_MIN - GreatSeaTerrain.DOWN_SLOPE_W && gz <= GreatSeaTerrain.OCEAN_Z_MAX + GreatSeaTerrain.DOWN_SLOPE_W
-                                         && gx < GreatSeaTerrain.OCEAN_X_MAX && gx > GreatSeaTerrain.OCEAN_X_MIN;
-                    boolean shouldFillWater = (betweenPeaks || betweenNSPeaks) && (inOcean || inZBeach || inXBeach);
-
-                    if (shouldFillWater) {
-                        for (int y = botY; y <= 125; y++) {
-                            pos.set(x, y, z);
-                            BlockState bs = chunk.getBlockState(pos);
-                            // Remove glow lichen, geodes, spawners and so on
-                            if (bs.isOf(Blocks.GLOW_LICHEN)
-                                    || bs.isOf(Blocks.SCULK)
-                                    || bs.isOf(Blocks.SCULK_VEIN)
-                                    || bs.isOf(Blocks.DRIPSTONE_BLOCK)
-                                    || bs.isOf(Blocks.POINTED_DRIPSTONE)
-                                    || bs.isOf(Blocks.CAVE_VINES)
-                                    || bs.isOf(Blocks.CAVE_VINES_PLANT)
-                                    || bs.isOf(Blocks.SPORE_BLOSSOM)
-                                    || bs.isOf(Blocks.AMETHYST_CLUSTER)
-                                    || bs.isOf(Blocks.SMALL_AMETHYST_BUD)
-                                    || bs.isOf(Blocks.MEDIUM_AMETHYST_BUD)
-                                    || bs.isOf(Blocks.LARGE_AMETHYST_BUD)
-                                    || bs.isOf(Blocks.BUDDING_AMETHYST)
-                                    || bs.isOf(Blocks.AMETHYST_BLOCK)
-                                    || bs.isOf(Blocks.CALCITE)
-                                    || bs.isOf(Blocks.SMOOTH_BASALT)
-                                    || bs.isOf(Blocks.SPAWNER)
-                                    || bs.isOf(Blocks.BIG_DRIPLEAF)
-                                    || bs.isOf(Blocks.SMALL_DRIPLEAF)) {
-                                chunk.setBlockState(pos, Blocks.AIR.getDefaultState(), 0);
-                                bs = Blocks.AIR.getDefaultState();
-                            }
-                            if (bs.isAir() || bs.isOf(Blocks.LAVA)) {
-                                chunk.setBlockState(pos, Blocks.WATER.getDefaultState(), 0);
-                            }
-                        }
-                    }
-
-                    // Cave decorations at every height, ocean and beach. Glow lichen isn't a PlantBlock, so the
-                    // check below misses it
-                    for (int y = botY; y <= topY; y++) {
-                        pos.set(x, y, z);
-                        BlockState bs = chunk.getBlockState(pos);
-                        if (bs.isOf(Blocks.GLOW_LICHEN)
-                                || bs.isOf(Blocks.SCULK)
-                                || bs.isOf(Blocks.SCULK_VEIN)
-                                || bs.isOf(Blocks.DRIPSTONE_BLOCK)
-                                || bs.isOf(Blocks.POINTED_DRIPSTONE)
-                                || bs.isOf(Blocks.CAVE_VINES)
-                                || bs.isOf(Blocks.CAVE_VINES_PLANT)
-                                || bs.isOf(Blocks.SPORE_BLOSSOM)
-                                || bs.isOf(Blocks.AMETHYST_CLUSTER)
-                                || bs.isOf(Blocks.SMALL_AMETHYST_BUD)
-                                || bs.isOf(Blocks.MEDIUM_AMETHYST_BUD)
-                                || bs.isOf(Blocks.LARGE_AMETHYST_BUD)
-                                || bs.isOf(Blocks.BUDDING_AMETHYST)
-                                || bs.isOf(Blocks.AMETHYST_BLOCK)
-                                || bs.isOf(Blocks.CALCITE)
-                                || bs.isOf(Blocks.SMOOTH_BASALT)
-                                || bs.isOf(Blocks.SPAWNER)
-                                || bs.isOf(Blocks.BIG_DRIPLEAF)
-                                || bs.isOf(Blocks.SMALL_DRIPLEAF)) {
-                            chunk.setBlockState(pos, Blocks.AIR.getDefaultState(), 0);
-                        }
-                    }
-
-                    // Beach surface
-                    if (onBeach) {
-                        boolean hitSurface = false;
-                        for (int y = 160; y >= botY; y--) {
-                            pos.set(x, y, z);
-                            BlockState bs = chunk.getBlockState(pos);
-
-                            boolean isUnderwater = shouldFillWater && y <= 125;
-                            BlockState emptyState = isUnderwater
-                                ? Blocks.WATER.getDefaultState()
-                                : Blocks.AIR.getDefaultState();
-
-                            if (bs.getBlock() instanceof PlantBlock || bs.isOf(Blocks.CACTUS) || bs.isOf(Blocks.SUGAR_CANE)) {
-                                if (bs.isOf(Blocks.DEAD_BUSH)) {
-                                    boolean isOceanSide = shouldFillWater;
-                                    if (isOceanSide || Math.random() > 0.15) {
-                                        chunk.setBlockState(pos, emptyState, 0);
-                                    }
-                                } else {
-                                    chunk.setBlockState(pos, emptyState, 0);
-                                }
-                                continue;
-                            }
-
-                            if (bs.isOf(Blocks.GRASS_BLOCK) || bs.isOf(Blocks.DIRT) || bs.isOf(Blocks.GRAVEL)) {
-                                chunk.setBlockState(pos, Blocks.SAND.getDefaultState(), 0);
-                            }
-
-                            if (!bs.isAir() && !bs.isOf(Blocks.WATER) && !(bs.getBlock() instanceof PlantBlock)) {
-                                hitSurface = true;
-                            }
-
-                            if (hitSurface && (bs.isAir() || bs.isOf(Blocks.LAVA) || bs.isOf(Blocks.WATER))) {
-                                chunk.setBlockState(pos, Blocks.STONE.getDefaultState(), 0);
-                            }
-                        }
-                    }
-                }
-            }
+        if (botY == -64) {
+            GreatSeaDecorator.decorate(chunk);
         }
 
         // Clear out leftovers past 12.55M

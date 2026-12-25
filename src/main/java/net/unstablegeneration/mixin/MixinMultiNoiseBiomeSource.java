@@ -19,6 +19,7 @@ public class MixinMultiNoiseBiomeSource {
 
     private RegistryEntry<Biome> unstableGen$oceanBiomeId  = null;
     private RegistryEntry<Biome> unstableGen$beachBiomeId  = null;
+    private RegistryEntry<Biome> unstableGen$greatSeaBiomeId = null;
     private RegistryEntry<Biome> unstableGen$plainsBiomeId = null;
     private RegistryEntry<Biome> unstableGen$badlandsBiomeId = null;
     private boolean unstableGen$biomesInited = false;
@@ -42,7 +43,8 @@ public class MixinMultiNoiseBiomeSource {
                 if (b.getKey().isPresent()) {
                     String path = b.getKey().get().getValue().getPath();
                     if (path.equals("deep_lukewarm_ocean")) this.unstableGen$oceanBiomeId = b;
-                    if (path.equals("desert"))              this.unstableGen$beachBiomeId  = b;
+                    if (path.equals("beach"))               this.unstableGen$beachBiomeId  = b;
+                    if (path.equals("warm_ocean"))          this.unstableGen$greatSeaBiomeId = b;
                     if (path.equals("nether_wastes"))       this.unstableGen$isNether      = true;
                     if (path.equals("plains"))              this.unstableGen$plainsBiomeId = b;
                     if (path.equals("badlands"))            this.unstableGen$badlandsBiomeId = b;
@@ -238,6 +240,21 @@ public class MixinMultiNoiseBiomeSource {
             return;
         }
 
+        // Great Sea, has to match the terrain so nothing else gets to override it
+        if (this.unstableGen$greatSeaBiomeId != null) {
+            GreatSeaTerrain.Column column = GreatSeaTerrain.column(realX + 2, realZ + 2);
+            if (column != null) {
+                if (column.isOceanBiome()) {
+                    cir.setReturnValue(this.unstableGen$greatSeaBiomeId);
+                    return;
+                }
+                if (column.isBeachBiome() && this.unstableGen$beachBiomeId != null) {
+                    cir.setReturnValue(this.unstableGen$beachBiomeId);
+                    return;
+                }
+            }
+        }
+
         // Smuggler's Past
         if (realX >= -605000 && realX <= -595000) {
             if (UnstableGenerationMod.SNOWY_BIOME != null) {
@@ -249,54 +266,6 @@ public class MixinMultiNoiseBiomeSource {
         if (realZ >= -200000 && realZ <= -100000) {
             if (UnstableGenerationMod.SNOWY_BIOME != null) {
                 cir.setReturnValue(UnstableGenerationMod.SNOWY_BIOME);
-            }
-            return;
-        }
-
-        // Great Sea ocean
-        boolean inOcean = realX < GreatSeaTerrain.OCEAN_X_MAX
-                       && realX > GreatSeaTerrain.OCEAN_X_MIN
-                       && realZ > GreatSeaTerrain.OCEAN_Z_MIN
-                       && realZ < GreatSeaTerrain.OCEAN_Z_MAX;
-        if (inOcean) {
-            if (this.unstableGen$oceanBiomeId == null) {
-                MultiNoiseBiomeSource source = (MultiNoiseBiomeSource)(Object) this;
-                for (RegistryEntry<Biome> b : source.getBiomes()) {
-                    if (b.getKey().isPresent()) {
-                        String path = b.getKey().get().getValue().getPath();
-                        if (path.equals("deep_lukewarm_ocean")) this.unstableGen$oceanBiomeId = b;
-                    }
-                }
-            }
-            RegistryEntry<Biome> o = this.unstableGen$oceanBiomeId;
-            if (o != null) {
-                cir.setReturnValue(o);
-            }
-            return;
-        }
-
-        // Great Sea beach
-        boolean inZDonutRange = realZ >= GreatSeaTerrain.NORTH_BEACH_INLAND && realZ <= GreatSeaTerrain.SOUTH_BEACH_INLAND;
-        boolean inXDonutRange = realX >= GreatSeaTerrain.FAR_BEACH_END && realX <= GreatSeaTerrain.BEACH_START;
-
-        boolean isXBeach = inXDonutRange && inZDonutRange
-            && (realX >= GreatSeaTerrain.OCEAN_X_MAX || realX <= GreatSeaTerrain.OCEAN_X_MIN); // east or west
-        boolean isZBeach = inXDonutRange && inZDonutRange
-            && (realZ <= GreatSeaTerrain.OCEAN_Z_MIN || realZ >= GreatSeaTerrain.OCEAN_Z_MAX); // north or south
-
-        if (isXBeach || isZBeach) {
-            if (this.unstableGen$beachBiomeId == null) {
-                MultiNoiseBiomeSource source = (MultiNoiseBiomeSource)(Object) this;
-                for (RegistryEntry<Biome> b : source.getBiomes()) {
-                    if (b.getKey().isPresent()) {
-                        String path = b.getKey().get().getValue().getPath();
-                        if (path.equals("desert")) this.unstableGen$beachBiomeId = b;
-                    }
-                }
-            }
-            RegistryEntry<Biome> b = this.unstableGen$beachBiomeId != null ? this.unstableGen$beachBiomeId : UnstableGenerationMod.DESERT_BIOME;
-            if (b != null) {
-                cir.setReturnValue(b);
             }
             return;
         }

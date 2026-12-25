@@ -16,6 +16,7 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 import net.minecraft.world.gen.noise.NoiseConfig;
 import net.unstablegeneration.FloatingFarlands;
 import net.unstablegeneration.GreatSeaTerrain;
+import net.unstablegeneration.UnderworldCrystals;
 import net.unstablegeneration.UnstableGenerationMod;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -137,105 +138,66 @@ public class MixinNoiseChunkGenerator {
     }
 
     @Unique
-    private static void unstableGen$drawSpikeStep(Chunk c, int botY, int topY, int startX, int startZ,
-                                                  double x, double y, double z, double coreR) {
+    private static void unstableGen$placeCrystals(Chunk chunk, int botY, int topY) {
+        int startX = chunk.getPos().getStartX();
+        int startZ = chunk.getPos().getStartZ();
+        long seed = UnstableGenerationMod.CACHED_SERVER != null ? UnstableGenerationMod.CACHED_SERVER.getOverworld().getSeed() : 0L;
         BlockPos.Mutable pos = new BlockPos.Mutable();
 
-        if (coreR < 0.0) return;
+        int reach = UnderworldCrystals.REACH;
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                UnderworldCrystals crystals = UnderworldCrystals.startingIn(seed, chunk.getPos().x + dx, chunk.getPos().z + dz);
+                if (crystals == null) continue;
 
-        double effectiveCoreR = Math.max(0.75, coreR);
-        double outerR = effectiveCoreR + 1.0;
+                crystals.forEachIn(startX, startZ, (x, y, z, core) -> {
+                    if (y < botY || y > topY) return;
 
-        int minX = (int) Math.floor(x - outerR);
-        int maxX = (int) Math.ceil(x + outerR);
-        int minY = (int) Math.floor(y - outerR);
-        int maxY = (int) Math.ceil(y + outerR);
-        int minZ = (int) Math.floor(z - outerR);
-        int maxZ = (int) Math.ceil(z + outerR);
-
-        for (int by = minY; by <= maxY; by++) {
-            if (by < botY || by > topY) continue;
-
-            for (int bx = minX; bx <= maxX; bx++) {
-                int localX = bx - startX;
-                if (localX < 0 || localX >= 16) continue;
-
-                for (int bz = minZ; bz <= maxZ; bz++) {
-                    int localZ = bz - startZ;
-                    if (localZ < 0 || localZ >= 16) continue;
-
-                    double dx = bx - x;
-                    double dy = by - y;
-                    double dz = bz - z;
-                    double dist = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); // manhattan distance gives the octahedron shape
-
-                    if (dist <= effectiveCoreR) {
-                        pos.set(localX, by, localZ);
-                        c.setBlockState(pos, Blocks.VERDANT_FROGLIGHT.getDefaultState(), 0);
-                    } else if (dist <= outerR) {
-                        pos.set(localX, by, localZ);
-                        BlockState current = c.getBlockState(pos);
-                        if (current.isAir() || current.isOf(Blocks.GREEN_STAINED_GLASS) || current.isOf(Blocks.WATER) || current.isOf(Blocks.LAVA)) {
-                            c.setBlockState(pos, Blocks.GREEN_STAINED_GLASS.getDefaultState(), 0);
-                        }
+                    BlockState current = chunk.getBlockState(pos.set(x - startX, y, z - startZ));
+                    boolean open = current.isAir() || current.isReplaceable() || current.isOf(Blocks.OAK_LOG)
+                            || current.isOf(Blocks.DANDELION) || current.isOf(Blocks.POPPY);
+                    if (core && (open || current.isOf(Blocks.GREEN_STAINED_GLASS))) {
+                        chunk.setBlockState(pos, Blocks.VERDANT_FROGLIGHT.getDefaultState(), 0);
+                    } else if (open) {
+                        chunk.setBlockState(pos, Blocks.GREEN_STAINED_GLASS.getDefaultState(), 0);
                     }
-                }
+                });
             }
         }
     }
 
     @Unique
-    private static void unstableGen$traceSpike(Chunk c, int botY, int topY, int startX, int startZ,
-                                               double startX_g, double startY_g, double startZ_g,
-                                               double startVx, double startVy, double startVz,
-                                               double length, double baseRadius, double bendFactor, double theta,
-                                               double[][] branchPositions, int branchCount, Random rand) {
-        double x = startX_g;
-        double y = startY_g;
-        double z = startZ_g;
+    private static void unstableGen$shapeGreatSea(Chunk chunk, int botY, int topY) {
+        int startX = chunk.getPos().getStartX();
+        int startZ = chunk.getPos().getStartZ();
+        BlockState air = Blocks.AIR.getDefaultState();
+        BlockState water = Blocks.WATER.getDefaultState();
+        BlockState sand = Blocks.SAND.getDefaultState();
+        BlockState sandstone = Blocks.SANDSTONE.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
 
-        double startVH = Math.sqrt(startVx * startVx + startVz * startVz);
-        double pitch = Math.atan2(startVy, startVH);
-        double yaw = theta;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                GreatSeaTerrain.Column column = GreatSeaTerrain.column(startX + x, startZ + z);
+                if (column == null || !column.isFullyShaped()) continue;
 
-        double ds = 0.25;
-        int numSteps = (int) (length / ds);
-
-        for (int step = 0; step <= numSteps; step++) {
-            double s = step * ds;
-            double pct = s / length;
-
-            // Curve outwards
-            pitch -= bendFactor * ds;
-
-            double vH = Math.cos(pitch);
-            double vy = Math.sin(pitch);
-            double vx = Math.cos(yaw) * vH;
-            double vz = Math.sin(yaw) * vH;
-
-            x += vx * ds + (rand.nextDouble() - 0.5) * 0.15;
-            y += vy * ds;
-            z += vz * ds + (rand.nextDouble() - 0.5) * 0.15;
-
-            double wobbleR = (rand.nextDouble() - 0.5) * 0.5;
-            double coreR;
-            if (pct < 0.8) {
-                // Full thickness for the first 80%, then taper to a point
-                coreR = baseRadius + wobbleR;
-            } else {
-                double taperPct = (pct - 0.8) / 0.2;
-                coreR = baseRadius * (1.0 - taperPct) + wobbleR;
-            }
-            unstableGen$drawSpikeStep(c, botY, topY, startX, startZ, x, y, z, coreR);
-
-            if (branchPositions != null && branchCount > 0) {
-                for (int b = 0; b < branchCount; b++) {
-                    double targetPct = 0.15 + b * 0.15;
-                    int targetStep = (int) (targetPct * length / ds);
-                    if (step == targetStep) {
-                        branchPositions[b][0] = x;
-                        branchPositions[b][1] = y;
-                        branchPositions[b][2] = z;
+                int surfaceY = column.surfaceY();
+                for (int y = topY; y >= botY; y--) {
+                    BlockState current = chunk.getBlockState(pos.set(x, y, z));
+                    BlockState wanted;
+                    if (y > surfaceY) {
+                        wanted = column.isFlooded() && y <= GreatSeaTerrain.WATER_Y ? water : air;
+                    } else if (y > surfaceY - 4) {
+                        wanted = sand;
+                    } else if (y > surfaceY - 8) {
+                        wanted = sandstone;
+                    } else if (current.isAir() || !current.getFluidState().isEmpty()) {
+                        wanted = Blocks.STONE.getDefaultState();
+                    } else {
+                        continue;
+                    }
+                    if (current != wanted) {
+                        chunk.setBlockState(pos, wanted, 0);
                     }
                 }
             }
@@ -252,6 +214,10 @@ public class MixinNoiseChunkGenerator {
             int botY = c.getBottomY();
             int topY = botY + c.getHeight() - 1;
 
+            if (botY == -64 && topY >= 319) {
+                unstableGen$shapeGreatSea(c, botY, topY);
+            }
+
             // Underworld
             if (botY <= -100) {
                 BlockPos.Mutable pos = new BlockPos.Mutable();
@@ -260,10 +226,7 @@ public class MixinNoiseChunkGenerator {
                         int gx = c.getPos().getStartX() + x;
                         int gz = c.getPos().getStartZ() + z;
 
-                        double noise = GreatSeaTerrain.noise2D(gx / 120.0, gz / 120.0, 1111L) * 15.0
-                                     + GreatSeaTerrain.noise2D(gx / 60.0, gz / 60.0, 2222L) * 5.0
-                                     + GreatSeaTerrain.noise2D(gx / 20.0, gz / 20.0, 3333L) * 2.0;
-                        int surfY = -150 + (int) noise;
+                        int surfY = UnderworldCrystals.surfaceY(gx, gz);
 
                         // Clear the gap between the Nether bedrock and the Underworld
                         int s1 = Math.max(botY, -512);
@@ -393,69 +356,7 @@ public class MixinNoiseChunkGenerator {
                     }
                 }
 
-                // Green crystals
-                int startX = c.getPos().getStartX();
-                int startZ = c.getPos().getStartZ();
-                long worldSeed = UnstableGenerationMod.CACHED_SERVER != null ? UnstableGenerationMod.CACHED_SERVER.getOverworld().getSeed() : 0L;
-                int cx = Math.floorDiv(startX, 16);
-                int cz = Math.floorDiv(startZ, 16);
-
-                for (int dcx = -4; dcx <= 4; dcx++) {
-                    for (int dcz = -4; dcz <= 4; dcz++) {
-                        int ncx = cx + dcx;
-                        int ncz = cz + dcz;
-
-                        long chunkSeed = worldSeed ^ ((long) ncx * 31298711L) ^ ((long) ncz * 116129781L) ^ 8888L;
-                        Random rand = new Random(chunkSeed);
-
-                        if (rand.nextDouble() < 0.005) { // 0.5% of chunks
-                            int tcX = ncx * 16 + 2 + rand.nextInt(12);
-                            int tcZ = ncz * 16 + 2 + rand.nextInt(12);
-
-                            double noiseVal = GreatSeaTerrain.noise2D(tcX / 120.0, tcZ / 120.0, 1111L) * 15.0
-                                            + GreatSeaTerrain.noise2D(tcX / 60.0, tcZ / 60.0, 2222L) * 5.0
-                                            + GreatSeaTerrain.noise2D(tcX / 20.0, tcZ / 20.0, 3333L) * 2.0;
-                            int tcY = -150 + (int) noiseVal;
-
-                            // Main spine
-                            double mainL = 36.0 + rand.nextDouble() * 24.0; // 36 to 60
-                            double mainRadius = 3.5 + rand.nextDouble() * 2.0;
-                            double mainBend = 0.01 + rand.nextDouble() * 0.01;
-                            double mainTheta = rand.nextDouble() * 2.0 * Math.PI;
-
-                            // Mostly vertical, leaning out a bit
-                            double startVx = Math.cos(mainTheta) * (0.1 + rand.nextDouble() * 0.1);
-                            double startVy = 0.9 + rand.nextDouble() * 0.1;
-                            double startVz = Math.sin(mainTheta) * (0.1 + rand.nextDouble() * 0.1);
-                            double vLen = Math.sqrt(startVx * startVx + startVy * startVy + startVz * startVz);
-                            startVx /= vLen; startVy /= vLen; startVz /= vLen;
-
-                            unstableGen$traceSpike(c, botY, topY, startX, startZ, tcX, tcY - 3, tcZ, startVx, startVy, startVz, mainL, mainRadius, mainBend, mainTheta, null, 0, rand);
-
-                            // Smaller crystals around the base
-                            int branchCount = 3 + rand.nextInt(4); // 3 to 6
-                            for (int b = 0; b < branchCount; b++) {
-                                double bX = tcX + (rand.nextDouble() - 0.5) * 8.0;
-                                double bY = tcY - 4 + (rand.nextDouble() - 0.5) * 3.0;
-                                double bZ = tcZ + (rand.nextDouble() - 0.5) * 8.0;
-
-                                double bL = mainL * (0.3 + rand.nextDouble() * 0.3);
-                                double bR = mainRadius * (0.4 + rand.nextDouble() * 0.3);
-                                double bBend = 0.01 + rand.nextDouble() * 0.02;
-                                double bTheta = rand.nextDouble() * 2.0 * Math.PI;
-
-                                // These lean outwards more
-                                double bVx = Math.cos(bTheta) * (0.5 + rand.nextDouble() * 0.4);
-                                double bVy = 0.4 + rand.nextDouble() * 0.3;
-                                double bVz = Math.sin(bTheta) * (0.5 + rand.nextDouble() * 0.4);
-                                double bLenSq = Math.sqrt(bVx * bVx + bVy * bVy + bVz * bVz);
-                                bVx /= bLenSq; bVy /= bLenSq; bVz /= bLenSq;
-
-                                unstableGen$traceSpike(c, botY, topY, startX, startZ, bX, bY, bZ, bVx, bVy, bVz, bL, bR, bBend, bTheta, null, 0, rand);
-                            }
-                        }
-                    }
-                }
+                unstableGen$placeCrystals(c, botY, topY);
             }
 
             // Clearing pass past 12.55M
@@ -502,6 +403,7 @@ public class MixinNoiseChunkGenerator {
                         int gx = uwStartX + x;
                         for (int z = 0; z < 16; z++) {
                             int gz = uwStartZ + z;
+                            if (GreatSeaTerrain.column(gx, gz) != null) continue;
 
                             // Parting zone, islands with void between them
                             boolean solid = true;

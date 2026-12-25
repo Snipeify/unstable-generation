@@ -17,34 +17,15 @@ public record GreatSeaSurfaceFunction(DensityFunction normalLevel) implements De
 
     @Override
     public double sample(NoisePos pos) {
-        double x = pos.blockX();
-        double z = pos.blockZ();
-        double val = normalLevel.sample(pos);
-
-        // Outside the Great Sea, keep vanilla
-        if (!GreatSeaTerrain.inGreatSeaZone(x, z)) {
-            return val;
+        GreatSeaTerrain.Column column = GreatSeaTerrain.column(pos.blockX(), pos.blockZ());
+        if (column == null) {
+            return normalLevel.sample(pos);
         }
-
-        // Ocean
-        boolean inOcean = x < GreatSeaTerrain.OCEAN_X_MAX
-                       && x > GreatSeaTerrain.OCEAN_X_MIN
-                       && z > GreatSeaTerrain.OCEAN_Z_MIN
-                       && z < GreatSeaTerrain.OCEAN_Z_MAX;
-
-        if (inOcean) {
-            double floorNoise = GreatSeaTerrain.noise2D(x / 200.0, z / 150.0, 9001L) * 4.0
-                              + GreatSeaTerrain.noise2D(x / 80.0,  z / 60.0,  9002L) * 2.0;
-            return GreatSeaTerrain.OCEAN_FLOOR + floorNoise;
+        if (column.isFullyShaped()) {
+            return column.height;
         }
-
-        // Beach
-        double targetHeight = GreatSeaTerrain.computeHeight(x, z);
-
-        // Blend from vanilla at the inland edge
-        double blend = GreatSeaTerrain.inlandBlendFactor(x, z);
-
-        return val * (1.0 - blend) + targetHeight * blend;
+        double blend = column.blend();
+        return normalLevel.sample(pos) * (1.0 - blend) + column.height * blend;
     }
 
     @Override

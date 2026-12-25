@@ -12,6 +12,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.unstablegeneration.GreatSeaTerrain;
 import net.unstablegeneration.MistConfig;
 import net.unstablegeneration.UnstableConfig;
 import net.unstablegeneration.UnstableGenerationMod;
@@ -72,7 +73,7 @@ public class MixinCommandRegistration {
             ServerPlayerEntity player = context.getSource().getPlayer();
             if (player != null) {
                 ServerWorld targetWorld = context.getSource().getServer().getWorld(World.OVERWORLD);
-                BlockPos targetPos = new BlockPos(-250000, 230, 0);
+                BlockPos targetPos = new BlockPos(GreatSeaTerrain.crestX(false, 0), GreatSeaTerrain.landingY(GreatSeaTerrain.crestX(false, 0), 0), 0);
                 player.teleport(targetWorld, targetPos.getX(), targetPos.getY(), targetPos.getZ(),
                         Collections.emptySet(), player.getYaw(), player.getPitch(), false);
                 context.getSource().sendFeedback(() -> Text.literal("Teleported to The Great Sea!"), false);
@@ -249,7 +250,7 @@ public class MixinCommandRegistration {
                     ServerPlayerEntity player = context.getSource().getPlayer();
                     if (player != null) {
                         ServerWorld targetWorld = context.getSource().getServer().getWorld(World.OVERWORLD);
-                        player.teleport(targetWorld, -250000, 230, 0, Collections.emptySet(), player.getYaw(), player.getPitch(), false);
+                        player.teleport(targetWorld, GreatSeaTerrain.crestX(false, 0), GreatSeaTerrain.landingY(GreatSeaTerrain.crestX(false, 0), 0), 0, Collections.emptySet(), player.getYaw(), player.getPitch(), false);
                         context.getSource().sendFeedback(() -> Text.literal("Teleported to the Great Sea Start!"), false);
                     }
                     return 1;
@@ -258,7 +259,7 @@ public class MixinCommandRegistration {
                     ServerPlayerEntity player = context.getSource().getPlayer();
                     if (player != null) {
                         ServerWorld targetWorld = context.getSource().getServer().getWorld(World.OVERWORLD);
-                        player.teleport(targetWorld, -1000000, 230, 0, Collections.emptySet(), player.getYaw(), player.getPitch(), false);
+                        player.teleport(targetWorld, GreatSeaTerrain.crestX(true, 0), GreatSeaTerrain.landingY(GreatSeaTerrain.crestX(true, 0), 0), 0, Collections.emptySet(), player.getYaw(), player.getPitch(), false);
                         context.getSource().sendFeedback(() -> Text.literal("Teleported to the Great Sea End!"), false);
                     }
                     return 1;
@@ -291,7 +292,7 @@ public class MixinCommandRegistration {
             ServerPlayerEntity player = context.getSource().getPlayer();
             if (player != null) {
                 ServerWorld targetWorld = context.getSource().getServer().getWorld(World.OVERWORLD);
-                player.teleport(targetWorld, -600000, 150, 0, Collections.emptySet(), player.getYaw(),
+                player.teleport(targetWorld, -600000, GreatSeaTerrain.landingY(-600000, 0), 0, Collections.emptySet(), player.getYaw(),
                         player.getPitch(), false);
                 context.getSource().sendFeedback(() -> Text.literal("Teleported to Smuggler's Past!"), false);
             }

@@ -7,6 +7,7 @@ import net.minecraft.world.gen.StructureAccessor;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 import net.minecraft.world.gen.noise.NoiseConfig;
 import net.unstablegeneration.FloatingFarlands;
+import net.unstablegeneration.GreatSeaTerrain;
 import net.unstablegeneration.UnstableGenerationMod;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,9 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(NoiseChunkGenerator.class)
 public class MixinNoiseChunkGeneratorCarver {
-    @Inject(method = "carve", at = @At("HEAD"))
+    @Inject(method = "carve", at = @At("HEAD"), cancellable = true)
     private void beforeCarve(ChunkRegion chunkRegion, long seed, NoiseConfig noiseConfig, BiomeAccess biomeAccess, StructureAccessor structureAccessor, Chunk chunk, CallbackInfo ci) {
         int startX = chunk.getPos().getStartX();
+        // Caves would drain the Great Sea
+        if (chunk.getBottomY() == -64 && GreatSeaTerrain.touchesChunk(startX, chunk.getPos().getStartZ())) {
+            ci.cancel();
+            return;
+        }
         if (FloatingFarlands.contains(startX)) {
             UnstableGenerationMod.DISABLE_FARLANDS.set(true);
         }

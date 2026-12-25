@@ -17,35 +17,17 @@ public record GreatSeaSwitchFunction(DensityFunction normal) implements DensityF
 
     @Override
     public double sample(NoisePos pos) {
-        double x = pos.blockX();
-        double y = pos.blockY();
-        double z = pos.blockZ();
-        double val = normal.sample(pos);
-
-        // Outside the Great Sea, keep vanilla
-        if (!GreatSeaTerrain.inGreatSeaZone(x, z)) {
-            return val;
+        GreatSeaTerrain.Column column = GreatSeaTerrain.column(pos.blockX(), pos.blockZ());
+        if (column == null) {
+            return normal.sample(pos);
         }
 
-        // Ocean
-        boolean inOcean = x < GreatSeaTerrain.OCEAN_X_MAX
-                       && x > GreatSeaTerrain.OCEAN_X_MIN
-                       && z > GreatSeaTerrain.OCEAN_Z_MIN
-                       && z < GreatSeaTerrain.OCEAN_Z_MAX;
-
-        if (inOcean) {
-            double floorNoise = GreatSeaTerrain.noise2D(x / 200.0, z / 150.0, 9001L) * 4.0
-                              + GreatSeaTerrain.noise2D(x / 80.0,  z / 60.0,  9002L) * 2.0;
-            double floorY = GreatSeaTerrain.OCEAN_FLOOR + floorNoise;
-            return (floorY - y) * 0.1;
+        double density = Math.max(-1.0, Math.min(1.0, (column.height - pos.blockY()) * 0.05));
+        if (column.isFullyShaped()) {
+            return density;
         }
-
-        // Beach
-        double targetHeight = GreatSeaTerrain.computeHeight(x, z);
-        double beachDensity = (targetHeight - y) * 0.05;
-        double blend = GreatSeaTerrain.inlandBlendFactor(x, z);
-
-        return val * (1.0 - blend) + beachDensity * blend;
+        double blend = column.blend();
+        return normal.sample(pos) * (1.0 - blend) + density * blend;
     }
 
     @Override

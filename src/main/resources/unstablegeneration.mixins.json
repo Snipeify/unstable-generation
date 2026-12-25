@@ -9,6 +9,7 @@
     "MixinEntityInsideWall",
     "MixinMobEntity",
     "MixinPlayerEntityTick",
+    "MixinLakeFeature",
     "MixinMultiNoiseBiomeSource",
     "MixinNoiseChunkGenerator",
     "MixinOctavePerlinNoiseSampler",
