@@ -1,0 +1,41 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.unstablegeneration.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MixinAbsSnapTo",
+    "MixinCommandRegistration",
+    "MixinEntityInsideWall",
+    "MixinMobEntity",
+    "MixinPlayerEntityTick",
+    "MixinMultiNoiseBiomeSource",
+    "MixinNoiseChunkGenerator",
+    "MixinOctavePerlinNoiseSampler",
+    "MixinPlayerEntityWorldChange",
+    "MixinPlayerManager",
+    "MixinChunkGenerator",
+    "MixinMathHelper",
+    "MixinWorldBorder",
+    "MixinEnderChest",
+    "MixinOreFeature",
+    "MixinFireworkRocketItem",
+    "MixinNetherPortal",
+    "MixinLivingEntity",
+    "MixinServerPlayerEntity",
+    "MixinDimensionType",
+    "MixinChunkNoiseSampler",
+    "MixinSurfaceBuilder",
+    "MixinNoiseChunkGeneratorCarver",
+    "MixinAquiferSampler",
+    "MixinUnblendedNoisePos",
+    "MixinMaterialRuleContext"
+  ],
+  "client": [
+    "MixinGameOptions",
+    "MixinCamera"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
