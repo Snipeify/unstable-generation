@@ -72,4 +72,4 @@ The floating islands use Revamped Floating Islands by Klinbee (MIT license). Tha
 
 ## License
 
-Everything else is [CC0](LICENSE).
+Everything else is [MIT](LICENSE).
